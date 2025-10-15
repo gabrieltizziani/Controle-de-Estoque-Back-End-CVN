@@ -18,7 +18,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Query("SELECT COALESCE(SUM(s.quantidade), 0) FROM Saida s WHERE s.produto.id = :produtoId")
     BigDecimal  totalSaidas(@Param("produtoId") Long produtoId);
 
-
     List<Produto> findAllByOrderByNomeProdutoAsc();
 
+    boolean existsByNomeProdutoIgnoreCase(String nomeProduto);
 }

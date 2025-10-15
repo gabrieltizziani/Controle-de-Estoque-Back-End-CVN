@@ -10,4 +10,5 @@ public interface FuncionarioRepository extends JpaRepository<Funcionario, Long> 
 
     List<Funcionario> findByNomeFuncionarioContainingIgnoreCase(String nomeFuncionario);
 
+    boolean existsByNomeFuncionarioIgnoreCase (String nomeFuncionario);
 }

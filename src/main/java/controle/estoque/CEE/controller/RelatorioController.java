@@ -104,7 +104,6 @@ public class RelatorioController {
         return resultado;
     }
 
-
     @GetMapping("/meses/{ano}")
     public Map<String, Object> relatorioMeses(@PathVariable int ano) {
         List<Object[]> entradasDB = entradaRepository.contarEntradasPorMes(ano);

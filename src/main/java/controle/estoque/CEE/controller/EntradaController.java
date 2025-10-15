@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,16 +34,18 @@ public class EntradaController {
 
     @PostMapping
     @Transactional
-    public String registrarEntrada(@RequestBody DadosCadastroEntrada dados) {
-        Optional<Produto> produtoOpt = produtoRepository.findByNomeProduto(dados.nomeProduto());
-        Optional<Fornecedor> fornecedorOpt = fornecedorRepository.findByNomeFornecedor(dados.nomeFornecedor());
+    public ResponseEntity<?> registrarEntrada(@RequestBody DadosCadastroEntrada dados) {
+        var produtoOpt = produtoRepository.findByNomeProduto(dados.nomeProduto());
+        var fornecedorOpt = fornecedorRepository.findByNomeFornecedor(dados.nomeFornecedor());
 
         if (produtoOpt.isEmpty()) {
-            return "Produto com nome '" + dados.nomeProduto() + "' não encontrado.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Produto com nome '" + dados.nomeProduto() + "' não encontrado.");
         }
 
         if (fornecedorOpt.isEmpty()) {
-            return "Fornecedor com nome '" + dados.nomeFornecedor() + "' não encontrado.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Fornecedor com nome '" + dados.nomeFornecedor() + "' não encontrado.");
         }
 
         Entrada entrada = new Entrada(
@@ -53,12 +56,11 @@ public class EntradaController {
                 produtoOpt.get(),
                 fornecedorOpt.get()
         );
-
         entrada.calcularValorTotal();
-
         entradaRepository.save(entrada);
 
-        return "Entrada registrada com sucesso!";
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body("Entrada registrada com sucesso!");
     }
 
     @GetMapping
@@ -69,23 +71,36 @@ public class EntradaController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity excluirEntrada (@PathVariable Long id){
+    public ResponseEntity<?> excluirEntrada(@PathVariable Long id) {
+        if (!entradaRepository.existsById(id)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Entrada não encontrada para exclusão.");
+        }
         entradaRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
 
-
     @PutMapping
     @Transactional
-    public void atualizarEntrada(@RequestBody @Valid DadosAtualizarEntrada dadosAtualizarEntrada) {
-        var entrada = entradaRepository.getReferenceById(dadosAtualizarEntrada.id());
-        entrada.atualizarEntrada(dadosAtualizarEntrada, produtoRepository, fornecedorRepository);
+    public ResponseEntity<?> atualizarEntrada(@RequestBody @Valid DadosAtualizarEntrada dadosAtualizarEntrada) {
+        if (!entradaRepository.existsById(dadosAtualizarEntrada.id())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Entrada não encontrada para atualização.");
+        }
 
+        var entrada = entradaRepository.getReferenceById(dadosAtualizarEntrada.id());
+        try {
+            entrada.atualizarEntrada(dadosAtualizarEntrada, produtoRepository, fornecedorRepository);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+        }
+
+        return ResponseEntity.ok("Entrada atualizada com sucesso!");
     }
 
     @GetMapping("/quantidade")
     public Long getQuantidadeEntrada() {
-        return entradaRepository.count(); // método pronto do JpaRepository
+        return entradaRepository.count();
     }
 
 

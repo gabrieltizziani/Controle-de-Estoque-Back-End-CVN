@@ -11,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -33,33 +34,32 @@ public class SaidaController {
 
     @PostMapping
     @Transactional
-    public String registrarSaida(@RequestBody DadosCadastroSaida dados) {
-        Optional<Funcionario> funcionarioOpt = funcionarioRepository.findByNomeFuncionario(dados.nomeFuncionario());
-        Optional<Produto> produtoOpt = produtoRepository.findByNomeProduto(dados.nomeProduto());
+    public ResponseEntity<?> registrarSaida(@RequestBody DadosCadastroSaida dados) {
+        var funcionarioOpt = funcionarioRepository.findByNomeFuncionario(dados.nomeFuncionario());
+        var produtoOpt = produtoRepository.findByNomeProduto(dados.nomeProduto());
 
         if (funcionarioOpt.isEmpty()) {
-            return "Funcionário com nome '" + dados.nomeFuncionario() + "' não encontrado.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Funcionário com nome '" + dados.nomeFuncionario() + "' não encontrado.");
         }
 
         if (produtoOpt.isEmpty()) {
-            return "Produto com nome '" + dados.nomeProduto() + "' não encontrado.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Produto com nome '" + dados.nomeProduto() + "' não encontrado.");
         }
 
         Produto produto = produtoOpt.get();
 
-        // Busca total de entradas e saídas no estoque
         BigDecimal totalEntradas = produtoRepository.totalEntradas(produto.getId());
         BigDecimal totalSaidas = produtoRepository.totalSaidas(produto.getId());
-
         BigDecimal quantidadeAtual = totalEntradas.subtract(totalSaidas);
         BigDecimal quantidadeSaida = BigDecimal.valueOf(dados.quantidade());
 
-        // 1. Não permitir estoque negativo
         if (quantidadeAtual.subtract(quantidadeSaida).compareTo(BigDecimal.ZERO) < 0) {
-            return "Erro: A saída deixaria o estoque negativo.";
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Erro: A saída deixaria o estoque negativo.");
         }
 
-        // 2. Registrar saída normalmente
         Saida saida = new Saida();
         saida.setData(dados.data());
         saida.setFuncionario(funcionarioOpt.get());
@@ -69,16 +69,16 @@ public class SaidaController {
         saida.calcularValorTotal();
         saidaRepository.save(saida);
 
-        // 3. Verificar se quantidade final está abaixo do mínimo
         BigDecimal quantidadeFinal = quantidadeAtual.subtract(quantidadeSaida);
 
         if (produto.estaAbaixoDaQuantidadeMinima(quantidadeFinal)) {
-            return "Saída registrada com sucesso, mas atenção: o produto está abaixo da quantidade mínima no estoque "+ produto.getQuantidadeMinimaProduto()+ "!";
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body("Saída registrada com sucesso, mas atenção: o produto está abaixo da quantidade mínima no estoque "+ produto.getQuantidadeMinimaProduto()+ "!");
         }
 
-        return "Saída registrada com sucesso!";
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body("Saída registrada com sucesso!");
     }
-
 
     @GetMapping
     public ResponseEntity <Page<DadosListagemSaida>> listarSaidas(@PageableDefault(sort = {"data", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
@@ -88,22 +88,36 @@ public class SaidaController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity excluirSaida (@PathVariable Long id){
+    public ResponseEntity<?> excluirSaida(@PathVariable Long id) {
+        if (!saidaRepository.existsById(id)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Saída não encontrada para exclusão.");
+        }
         saidaRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping
     @Transactional
-    public void atualizarSaida(@RequestBody @Valid DadosAtualizarSaida dadosAtualizarSaida) {
-        var entrada = saidaRepository.getReferenceById(dadosAtualizarSaida.id());
-        entrada.atualizarSaida(dadosAtualizarSaida, produtoRepository, funcionarioRepository);
+    public ResponseEntity<?> atualizarSaida(@RequestBody @Valid DadosAtualizarSaida dadosAtualizarSaida) {
+        if (!saidaRepository.existsById(dadosAtualizarSaida.id())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Saída não encontrada para atualização.");
+        }
 
+        var saida = saidaRepository.getReferenceById(dadosAtualizarSaida.id());
+        try {
+            saida.atualizarSaida(dadosAtualizarSaida, produtoRepository, funcionarioRepository);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+        }
+        return ResponseEntity.ok("Saída atualizada com sucesso!");
     }
+
 
     @GetMapping("/quantidade")
     public Long getQuantidadeSaida() {
-        return saidaRepository.count(); // método pronto do JpaRepository
+        return saidaRepository.count();
     }
 
 

@@ -11,4 +11,6 @@ public interface FornecedorRepository extends JpaRepository<Fornecedor, Long> {
     Optional<Fornecedor> findByNomeFornecedor(String nomeFornecedor);
 
     List<Fornecedor> findByNomeFornecedorContainingIgnoreCase(String nomeFornecedor);
+
+    boolean existsByNomeFornecedorIgnoreCase(String nomeFornecedor);
 }

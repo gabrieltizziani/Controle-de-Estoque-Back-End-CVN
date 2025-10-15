@@ -1,6 +1,7 @@
 package controle.estoque.CEE.controller;
 
 import controle.estoque.CEE.domain.produto.*;
+import controle.estoque.CEE.infra.exception.ErroResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -8,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -25,12 +27,22 @@ public class ProdutoController {
 
     @PostMapping
     @Transactional
-    public ResponseEntity cadastrarProduto(@RequestBody @Valid DadosCadastroProduto dadosProduto, UriComponentsBuilder uriComponentsBuilder){
-        var produtos = new Produto(dadosProduto);
-        produtoRepository.save(produtos);
-        var uri = uriComponentsBuilder.path("/produtos/{id}").buildAndExpand(produtos.getId()).toUri();
-        return ResponseEntity.created(uri).body(new DadosDetalhamentoProduto(produtos));
+    public ResponseEntity<?> cadastrarProduto(@RequestBody @Valid DadosCadastroProduto dadosProduto,
+                                              UriComponentsBuilder uriComponentsBuilder) {
+        if (produtoRepository.existsByNomeProdutoIgnoreCase(dadosProduto.nomeProduto())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErroResponse("erro", "Já existe um produto com este nome.", null));
+        }
+
+        var produto = new Produto(dadosProduto);
+        produtoRepository.save(produto);
+
+        var uri = uriComponentsBuilder.path("/produtos/{id}")
+                .buildAndExpand(produto.getId()).toUri();
+
+        return ResponseEntity.created(uri).body(new DadosDetalhamentoProduto(produto));
     }
+
 
     @GetMapping
     public ResponseEntity<Page<DadosListagemProduto>> listarProduto(
@@ -50,27 +62,55 @@ public class ProdutoController {
 
     @PutMapping
     @Transactional
-    public ResponseEntity atualizarProduto(@RequestBody @Valid DadosAtualizarProduto dadosAtualizarProduto){
+    public ResponseEntity<?> atualizarProduto(@RequestBody @Valid DadosAtualizarProduto dadosAtualizarProduto) {
+        if (!produtoRepository.existsById(dadosAtualizarProduto.id())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErroResponse("erro", "Produto não encontrado para atualização.", null));
+        }
+
         var produto = produtoRepository.getReferenceById(dadosAtualizarProduto.id());
+
+        if (dadosAtualizarProduto.nomeProduto() != null &&
+                produtoRepository.existsByNomeProdutoIgnoreCase(dadosAtualizarProduto.nomeProduto()) &&
+                !produto.getNomeProduto().equalsIgnoreCase(dadosAtualizarProduto.nomeProduto())) {
+
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErroResponse("erro", "Já existe um produto com este nome.", null));
+        }
+
         produto.atualizarProduto(dadosAtualizarProduto);
 
-        return ResponseEntity.ok(new DadosDetalhamentoProduto (produto));
+        return ResponseEntity.ok(new DadosDetalhamentoProduto(produto));
     }
+
+
 
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity excluirProduto (@PathVariable Long id){
+    public ResponseEntity<?> excluirProduto(@PathVariable Long id) {
+        if (!produtoRepository.existsById(id)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErroResponse("erro", "Produto não encontrado para exclusão.", null));
+        }
+
         produtoRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/pesquisar")
-    public List<DadosPesquisaProduto> pesquisarProduto(@RequestParam String nomeProduto) {
-        return produtoRepository.findByNomeProdutoContainingIgnoreCase(nomeProduto)
+    public ResponseEntity<?> pesquisarProduto(@RequestParam String nomeProduto) {
+        List<DadosPesquisaProduto> produtos = produtoRepository.findByNomeProdutoContainingIgnoreCase(nomeProduto)
                 .stream()
                 .map(DadosPesquisaProduto::new)
                 .toList();
+        if (produtos.isEmpty()) {
+            return ResponseEntity
+                    .status(HttpStatus.NOT_FOUND)
+                    .body("Nenhum produto encontrado com o nome: " + nomeProduto);
+        }
+        return ResponseEntity.ok(produtos);
     }
+
 
     @GetMapping("/estoque")
     public List<DadosProdutoEstoque> listarProdutosComEstoque() {
@@ -105,7 +145,7 @@ public class ProdutoController {
                     BigDecimal metadeQuantidadeMinima = quantidadeMinima.divide(BigDecimal.valueOf(2));
 
                     if (quantidadeDisponivel.compareTo(quantidadeMinima) >= 0) {
-                        // Estoque ok, não retorna produto
+
                         return null;
                     }
 
