@@ -8,7 +8,7 @@ public record DadosCadastroProduto(
         String nomeProduto,
         @NotNull(message = "O campo preço do produto é obrigatório") @DecimalMin("0.01")
         BigDecimal precoProduto,
-        @NotNull(message = "O campo quantidade minima do produto é obrigatório") @DecimalMin("0.00")
+        @NotNull(message = "O campo quantidade minima do produto é obrigatório") @DecimalMin("1")
         float quantidadeMinimaProduto,
         String categoria) {
 
