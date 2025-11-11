@@ -141,7 +141,8 @@ public class ProdutoController {
                 .map(produto -> {
                     BigDecimal entradas = produtoRepository.totalEntradas(produto.getId());
                     BigDecimal saidas = produtoRepository.totalSaidas(produto.getId());
-                    BigDecimal quantidadeDisponivel = entradas.subtract(saidas);
+                    BigDecimal quantidadeDisponivel = entradas.subtract(saidas)
+                            .setScale(2, RoundingMode.HALF_UP);
 
                     BigDecimal quantidadeMinima = BigDecimal.valueOf(produto.getQuantidadeMinimaProduto());
                     BigDecimal metadeQuantidadeMinima = quantidadeMinima.divide(BigDecimal.valueOf(2));
