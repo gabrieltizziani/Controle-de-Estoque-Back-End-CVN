@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -119,7 +120,8 @@ public class ProdutoController {
                 .map(produto -> {
                     BigDecimal entradas = produtoRepository.totalEntradas(produto.getId());
                     BigDecimal saidas = produtoRepository.totalSaidas(produto.getId());
-                    BigDecimal quantidadeDisponivel = entradas.subtract(saidas);
+                    BigDecimal quantidadeDisponivel = entradas.subtract(saidas)
+                            .setScale(2, RoundingMode.HALF_UP);
 
                     return new DadosProdutoEstoque(produto, quantidadeDisponivel);
                 })
