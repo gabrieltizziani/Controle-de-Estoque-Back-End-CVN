@@ -65,6 +65,7 @@ public class SaidaController {
         saida.setFuncionario(funcionarioOpt.get());
         saida.setProduto(produto);
         saida.setQuantidade(dados.quantidade());
+        saida.setTipoProduto(dados.tipoProduto());
         saida.setMotivo(dados.motivo());
         saida.calcularValorTotal();
         saidaRepository.save(saida);
